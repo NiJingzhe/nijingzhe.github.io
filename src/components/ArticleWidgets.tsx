@@ -26,7 +26,7 @@ const IntactDualFlowWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
     modes: {
       local: 'LOCAL · attached',
       goal_sg: 'GOAL · detached (sg)',
-      goal_no_sg: 'GOAL · no sg (collapse)',
+      goal_no_sg: 'GOAL · no sg (distort)',
     },
     states: {
       free: zh ? '悬空 / Free Space' : 'Free Space',
@@ -49,16 +49,16 @@ const IntactDualFlowWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
       if (mode === 'goal_sg') {
         if (zh) {
           return envState === 'contact'
-            ? 'GOAL 流（sg 阻断）：远端目标 z_g 被 stop-gradient 冻结，仅更新当前状态 z_t；4-slot 交叉特征与 3 层 MLP 需跨多步接触非交换性反推 a_t。'
-            : 'GOAL 流（sg 阻断）：o_g 经由 sg 冻结作为固定靶点，避免编码器将 o_t 与 o_g 映射到同一点的平凡坍缩。';
+            ? 'GOAL 流（sg）：z_g 作为只读坐标；梯度仍经 z_t 回到 ViT（不是只训策略！）。接触时同一个 m 要靠 z_t⊙m 判断推哪一翼。'
+            : 'GOAL 流（sg）：z_g 只读、不被改动。本质是 hindsight 重标注的目标条件行为克隆，MLP 学「看终点迈第一步」，同时微调 z_t。';
         }
         return envState === 'contact'
-          ? 'GOAL flow (sg): z_g is frozen via stop-gradient so only z_t updates; the 4-slot MLP must invert multi-step non-commutative contact dynamics.'
-          : 'GOAL flow (sg): z_g acts as a fixed target anchor via sg, preventing trivial E_θ(o_t) ≡ E_θ(o_g) collapse.';
+          ? 'GOAL flow (sg): z_g is read-only, but gradients still reach the ViT through z_t. In contact, z_t⊙m decides which wing to push.'
+          : 'GOAL flow (sg): z_g is a read-only anchor. This is hindsight-relabeled goal-conditioned BC; the MLP learns the first step toward a far goal.';
       }
       return zh
-        ? '警告：移除 stop-gradient (sg) 后，最小化 ||E_θ(o_g) - E_θ(o_t)|| 存在平凡零解 E_θ(·) ≡ const，表征瞬间坍缩！'
-        : 'Warning: Without stop-gradient (sg), minimizing ||E_θ(o_g) - E_θ(o_t)|| admits the trivial collapse E_θ(·) ≡ const!';
+        ? '去掉 sg：「第一步动作」的损失会去改 z_g 的坐标，编码器为了让这个多步难题好学而把终点往「好解码」的位置挪，和 LOCAL 建立的局部几何打架。注意不是坍缩成常数——那样动作根本无法预测，损失不允许。'
+        : 'Without sg, the first-action loss moves z_g itself: the encoder warps goal coordinates to make a multi-step problem easier, fighting the local geometry built by LOCAL. This is distortion, not constant collapse, which the action loss would forbid.';
     })(),
     gradStatus:
       mode === 'local'
@@ -70,8 +70,8 @@ const IntactDualFlowWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
             ? '梯度状态：目标端 sg 阻断 (detached)'
             : 'Gradients: target detached via sg'
           : zh
-            ? '梯度状态：无 sg 阻断 → 表征坍缩!'
-            : 'Gradients: unblocked → Representation Collapse!',
+            ? '梯度状态：目标端被动作损失拉扯 → 几何扭曲'
+            : 'Gradients: goal end pulled by action loss → warped geometry',
   };
 
   const isCollapse = mode === 'goal_no_sg';
@@ -245,7 +245,7 @@ const IntactDualFlowWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
             {mode === 'local' ? 'm = z_{t+1} - z_t' : 'm = z_g - z_t'}
           </text>
           <text x="410" y="111" textAnchor="middle" fill="var(--muted)" fontSize="8.5">
-            {isCollapse ? 'z_t ≡ z_g (collapse!)' : '[z_t; m; z_t⊙m; A(a^-)]'}
+            {isCollapse ? 'z_g warped by ∇a-loss' : '[z_t; m; z_t⊙m; A(a^-)]'}
           </text>
 
           {/* 4-slot to 3-layer MLP -> a_t */}
@@ -257,7 +257,7 @@ const IntactDualFlowWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
 
           <line x1="574" y1="98" x2="596" y2="98" stroke="var(--accent)" strokeWidth="1.5" markerEnd="url(#arrow-grad)" />
           <text x="616" y="102" textAnchor="middle" fill="var(--accent)" fontSize="13" fontWeight="600">
-            {isCollapse ? '0' : 'a_t'}
+            {isCollapse ? 'a_t?' : 'a_t'}
           </text>
 
           {/* Action history input */}
@@ -286,6 +286,7 @@ const RiemannChordLabWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
   const [angleDeg, setAngleDeg] = useState(110);
   const [effDim, setEffDim] = useState(53);
   const [offsetDelta, setOffsetDelta] = useState(0);
+  const [head, setHead] = useState<'mse' | 'gmm'>('gmm');
   const zh = locale === 'zh';
 
   // Tab 1 math
@@ -327,6 +328,13 @@ const RiemannChordLabWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
   const isCollision = Math.abs(offsetDelta) < 0.24;
   const startX = 180 + offsetDelta * 56;
   const avgDirX = (wRight - wLeft) * 58;
+  // A GMM head commits to one mode: its first step heads toward that branch's control point.
+  const goRight = wRight >= 0.5;
+  const modeDx = (goRight ? 266 : 94) - startX;
+  const modeDy = 115 - 200;
+  const modeLen = Math.hypot(modeDx, modeDy);
+  const actDx = head === 'mse' ? avgDirX : (modeDx / modeLen) * 64;
+  const actDy = head === 'mse' ? -64 : (modeDy / modeLen) * 64;
 
   return (
     <section className="article-widget" aria-label="Riemannian Geometry & Chord Lab">
@@ -492,11 +500,11 @@ const RiemannChordLabWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
             <p className="widget-caption">
               {angleDeg >= 172
                 ? zh
-                  ? '对踵奇点 (θ ≈ 180°)：切向驱动 sin θ → 0，弦向量几乎全为法向误差 m^⊥ ≈ -2，无法指明沿哪侧绕行。'
-                  : 'Antipodal singularity (θ ≈ 180°): tangential drive sin θ → 0 while normal error hits -2.'
+                  ? '对跖点 (θ ≈ 180°)：切向分量 sin θ → 0。但 m = -2z_s 仍唯一确定 z_g，信息没丢；真正的问题是测地线有无穷多条，「最优第一步」本身不唯一。'
+                  : 'Antipodal (θ ≈ 180°): sin θ → 0, yet m = -2z_s still pins down z_g. No information is lost; the optimal first step itself becomes non-unique.'
                 : zh
-                  ? '蓝线为合法切向驱动 m_⊥ = sin θ；红线弦向量 m = z_g - z_s 穿入流形内部，虚线为法向离轨分量 m^⊥。'
-                  : 'Blue = tangential drive sin θ; cinnabar chord pierces interior with dashed normal error cos θ - 1.'}
+                  ? '红线是弦 m = z_g - z_s，穿进球内；蓝线是它的切向投影 sin θ·u，方向正好是测地线方向；虚线是法向分量。MLP 只需学一个标量修正并去掉法向——是「好不好学」，不是「能不能学」。'
+                  : 'The cinnabar chord pierces the sphere; its blue tangential projection sin θ·u points exactly along the geodesic. The MLP only needs a scalar fix plus normal removal: a question of ease, not possibility.'}
             </p>
           </div>
         </div>
@@ -566,6 +574,16 @@ const RiemannChordLabWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
               >
                 SADL (erank=53)
               </button>
+              <button
+                type="button"
+                className={`widget-btn ${effDim === 5 ? 'is-active' : ''}`}
+                onClick={() => {
+                  sfx.tick();
+                  setEffDim(5);
+                }}
+              >
+                {zh ? '单任务流形 (d≈5)' : 'One task (d≈5)'}
+              </button>
             </div>
 
             <div className="widget-metrics">
@@ -582,11 +600,11 @@ const RiemannChordLabWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
             <p className="widget-caption">
               {effDim <= 6
                 ? zh
-                  ? 'd=3 时 cos θ 在 [-1, 1] 上均匀铺开，极点与赤道无分别，极易落入对踵死区。'
-                  : 'At d=3, cos θ spreads uniformly across [-1, 1], frequently hitting antipodal dead zones.'
+                  ? `d=${effDim} 时分布很宽，大角度并不罕见。关键：batch 上 erank≈53 不代表单个任务也这样——PushT 的物理状态只有约 5 个自由度，轨迹内部的夹角落在这条宽曲线上，高维保护不到它。`
+                  : `At d=${effDim} the distribution is wide and large angles are common. A batch erank of 53 does not carry over to one task: PushT has about 5 physical DoF, so within-trajectory angles live on this wide curve.`
                 : zh
-                  ? `d_eff=${effDim} 时几乎全部随机采样都锁定在 90° 赤道带（sin 90° = 1），距离 180° 对踵区远达 ${zScoreAntipodal.toFixed(1)}σ。`
-                  : `At d_eff=${effDim}, samples lock onto the 90° equator (sin 90° = 1), ${zScoreAntipodal.toFixed(1)}σ away from 180°.`}
+                  ? `d_eff=${effDim}：独立样本几乎都落在 90° 附近，离 180° 有 ${zScoreAntipodal.toFixed(0)} 个标准差。这保护的是「不同样本不挤成一团」，不是「单个任务里不出现大角度」——点「单任务流形」对比。`
+                  : `d_eff=${effDim}: independent samples cluster near 90°, ${zScoreAntipodal.toFixed(0)}σ from 180°. This prevents collapse across samples, not large angles within one task. Compare with "One task".`}
             </p>
           </div>
         </div>
@@ -640,12 +658,12 @@ const RiemannChordLabWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
               <line
                 x1={startX}
                 y1="200"
-                x2={startX + avgDirX}
-                y2="136"
+                x2={startX + actDx}
+                y2={200 + actDy}
                 stroke="var(--accent)"
                 strokeWidth="2.4"
               />
-              <circle cx={startX + avgDirX} cy="136" r="3.5" fill="var(--accent)" />
+              <circle cx={startX + actDx} cy={200 + actDy} r="3.5" fill="var(--accent)" />
 
               <circle cx="180" cy="30" r="4.5" fill="var(--ink)" />
               <text x="192" y="34" fill="var(--ink)" fontSize="11">z_g</text>
@@ -669,6 +687,22 @@ const RiemannChordLabWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
               />
             </label>
 
+            <div className="widget-presets">
+              {(['mse', 'gmm'] as const).map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  className={`widget-btn ${head === h ? 'is-active' : ''}`}
+                  onClick={() => {
+                    sfx.tick();
+                    setHead(h);
+                  }}
+                >
+                  {h === 'mse' ? (zh ? 'MSE 头' : 'MSE head') : zh ? 'GMM 头（INTACT）' : 'GMM head (INTACT)'}
+                </button>
+              ))}
+            </div>
+
             <div className="widget-metrics">
               <div>
                 <span className="metric-k">w_L / w_R</span>
@@ -677,27 +711,35 @@ const RiemannChordLabWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
                 </span>
               </div>
               <div>
-                <span className="metric-k">{zh ? '平均策略' : 'MLP Avg'}</span>
+                <span className="metric-k">{zh ? '输出' : 'Output'}</span>
                 <span className={`metric-v ${isCollision ? 'is-accent' : 'is-link'}`}>
-                  {isCollision
+                  {!isCollision
                     ? zh
-                      ? '撞墙 (割迹分岔)'
-                      : 'CRASH (Cut Locus)'
-                    : zh
                       ? '单侧绕行'
-                      : 'CLEAR'}
+                      : 'CLEAR'
+                    : head === 'mse'
+                      ? zh
+                        ? '平均 → 撞墙'
+                        : 'AVERAGE → CRASH'
+                      : zh
+                        ? '选一侧，但会翻转'
+                        : 'PICKS A SIDE, MAY FLIP'}
                 </span>
               </div>
             </div>
 
             <p className="widget-caption">
-              {isCollision
+              {!isCollision
                 ? zh
-                  ? '处于障碍正后方（割迹附近）时左右测地线等距；确定性 MSE 回归对双模态求平均，红线直撞障碍物！'
-                  : 'On the Cut Locus behind the obstacle, MSE regression averages two opposite geodesics straight into the wall.'
-                : zh
-                  ? '偏离对称轴后，近侧测地线权重占优，单一连续流即可顺畅绕行。'
-                  : 'Off the symmetry axis, one geodesic branch dominates and avoids collision.'}
+                  ? '偏离对称轴后一侧路径占优，第一步方向明确。不管编码器怎么扭曲潜空间，这条分界线（割迹）都在 (z_s, z_g) → a 这个函数里。'
+                  : 'Off-axis, one branch dominates. However the encoder warps the latent space, this cut locus stays inside the map (z_s, z_g) → a.'
+                : head === 'mse'
+                  ? zh
+                    ? 'MSE 回归把左右两个模式平均掉，直撞障碍——这是常被引用的失败方式，但 INTACT 用的不是 MSE。'
+                    : 'MSE regression averages the two modes straight into the wall. A common story, but INTACT does not use MSE.'
+                  : zh
+                    ? 'GMM 头会选定一侧，不会平均。但单步策略没有「我已选左边」的记忆，分界线附近每次重规划都可能翻到另一侧，来回横跳。拖动 δ 跨过 0 看它翻转。'
+                    : 'A GMM head commits to one side instead of averaging, but with no memory of its choice it can flip at every replan near the boundary. Drag δ across 0.'}
             </p>
           </div>
         </div>
@@ -910,8 +952,200 @@ const PushtBchCommutatorWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
             ? 'K=1 局部单步窗口内，BCH 二阶李括号 [X₁, X₂] 误差可忽略，g₂·g₁ 与 g₁·g₂ 几乎重合（P3）。'
             : 'At K=1, the second-order BCH bracket [X₁, X₂] is negligible and local actions nearly commute (P3).'
           : zh
-            ? `长时域 K=${horizonK} 下，SE(2) 推与转不可交换导致物理终态显著分裂，但右侧潜空间减法强制交换，产生 O(K²) 曲率漂移。`
-            : `Over K=${horizonK}, SE(2) push and rotate diverge into distinct poses while Euclidean subtraction forces commutativity, creating O(K²) drift.`}
+            ? `K=${horizonK}：推与转的顺序让终态分裂，交换子按 O(K²) 累积，而潜空间加法天然可交换。INTACT 把这份顺序信息挪进了「位移随基点 z_s 变化」里；goal 分支是监督学习，不要求 z_g − z_s 等于真实变换——K 越大、顺序越要紧，(z_s, z_g) → a 就离「减法 + 小修正」越远。`
+            : `At K=${horizonK}, push/rotate order splits the final pose and the commutator grows as O(K²), while latent addition commutes. INTACT moves order information into how displacements vary with z_s; the supervised goal branch never requires z_g − z_s to equal the true transform, but the more order matters, the further (z_s, z_g) → a drifts from "subtraction plus a small fix".`}
+      </p>
+    </section>
+  );
+};
+
+/* ==========================================================================
+   Widget 4: Intent Alignment (goal chord vs true next step)
+   ========================================================================== */
+
+type Pt = { x: number; y: number };
+
+const ALIGN_GOAL: Pt = { x: 300, y: 180 };
+const ALIGN_PATHS: Record<'open' | 'wall', Pt[]> = {
+  open: [
+    { x: 60, y: 180 },
+    { x: 300, y: 180 },
+  ],
+  // Start hugs the wall, so the first step must back away from the goal (cos < 0).
+  wall: [
+    { x: 150, y: 180 },
+    { x: 120, y: 40 },
+    { x: 240, y: 40 },
+    { x: 300, y: 180 },
+  ],
+};
+
+/** Point and unit tangent at arc-length fraction t along a polyline. */
+const samplePolyline = (pts: Pt[], t: number): { p: Pt; dir: Pt } => {
+  const lens = pts.slice(1).map((b, i) => Math.hypot(b.x - pts[i].x, b.y - pts[i].y));
+  const total = lens.reduce((a, b) => a + b, 0);
+  let d = Math.min(Math.max(t, 0), 0.999) * total;
+  for (let i = 0; i < lens.length; i += 1) {
+    if (d <= lens[i] || i === lens.length - 1) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const r = lens[i] === 0 ? 0 : d / lens[i];
+      return {
+        p: { x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r },
+        dir: { x: (b.x - a.x) / lens[i], y: (b.y - a.y) / lens[i] },
+      };
+    }
+    d -= lens[i];
+  }
+  return { p: pts[0], dir: { x: 1, y: 0 } };
+};
+
+const alignmentCos = (pts: Pt[], t: number): number => {
+  const { p, dir } = samplePolyline(pts, t);
+  const gx = ALIGN_GOAL.x - p.x;
+  const gy = ALIGN_GOAL.y - p.y;
+  const gl = Math.hypot(gx, gy);
+  return gl < 1e-6 ? 1 : (gx * dir.x + gy * dir.y) / gl;
+};
+
+const IntentAlignmentWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
+  const [scene, setScene] = useState<'open' | 'wall'>('wall');
+  const [t, setT] = useState(0.08);
+  const zh = locale === 'zh';
+  const pts = ALIGN_PATHS[scene];
+  const { p, dir } = samplePolyline(pts, t);
+  const cos = alignmentCos(pts, t);
+  const gx = ALIGN_GOAL.x - p.x;
+  const gy = ALIGN_GOAL.y - p.y;
+  const gl = Math.max(1e-6, Math.hypot(gx, gy));
+
+  const curve = useMemo(() => {
+    const out: string[] = [];
+    for (let i = 0; i <= 100; i += 1) {
+      const tt = i / 100;
+      const c = alignmentCos(pts, tt);
+      out.push(`${i === 0 ? 'M' : 'L'}${(30 + tt * 240).toFixed(1)},${(105 - c * 75).toFixed(1)}`);
+    }
+    return out.join(' ');
+  }, [pts]);
+
+  const verdict =
+    cos > 0.7
+      ? zh
+        ? '对齐：减法 ≈ 方向'
+        : 'ALIGNED'
+      : cos > 0
+        ? zh
+          ? '部分对齐'
+          : 'PARTIAL'
+        : zh
+          ? '反向：只能靠记地图'
+          : 'OPPOSED: MEMORIZE MAP';
+
+  return (
+    <section className="article-widget" aria-label="Intent alignment">
+      <div className="widget-header">
+        <span className="widget-title">
+          {zh ? 'WIDGET 04 // 意图对齐：INTACT 真正的押注' : 'WIDGET 04 // Intent Alignment: INTACT’s Real Bet'}
+        </span>
+        <span className={`widget-badge ${cos <= 0 ? 'is-danger' : ''}`}>
+          cos = {cos.toFixed(2)}
+        </span>
+      </div>
+
+      <div className="widget-controls">
+        <div className="widget-tabs" role="group" aria-label="Scene">
+          {(['open', 'wall'] as const).map((sc) => (
+            <button
+              key={sc}
+              type="button"
+              className={`widget-btn ${scene === sc ? 'is-active' : ''}`}
+              onClick={() => {
+                sfx.tick();
+                setScene(sc);
+              }}
+            >
+              {sc === 'open' ? (zh ? '空旷：直线可达' : 'Open: straight path') : zh ? '有墙：必须绕路' : 'Wall: detour needed'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <label className="widget-slider-label">
+        <span>{zh ? `沿专家轨迹的位置 t = ${t.toFixed(2)}` : `Position along expert path t = ${t.toFixed(2)}`}</span>
+        <input
+          type="range"
+          min={0}
+          max={0.98}
+          step={0.01}
+          value={t}
+          onChange={(e) => setT(Number(e.target.value))}
+          className="widget-slider"
+        />
+      </label>
+
+      <div className="widget-split widget-split--equal">
+        <div className="widget-svg-wrap">
+          <svg viewBox="0 0 360 230" className="widget-svg" role="img" aria-label="Flattened latent plane with expert path">
+            <text x="14" y="20" fill="var(--muted)" fontSize="10">
+              {zh ? '（假设已被拉平的）潜空间' : 'latent plane (assume flattened)'}
+            </text>
+            {scene === 'wall' && (
+              <rect x="174" y="62" width="12" height="158" fill="var(--surface)" stroke="var(--rule)" />
+            )}
+            <polyline
+              points={pts.map((q) => `${q.x},${q.y}`).join(' ')}
+              fill="none"
+              stroke="var(--rule)"
+              strokeWidth="1.6"
+              strokeDasharray="4 3"
+            />
+            {/* goal chord m_goal */}
+            <line x1={p.x} y1={p.y} x2={ALIGN_GOAL.x} y2={ALIGN_GOAL.y} stroke="var(--accent)" strokeWidth="1.4" strokeOpacity="0.55" />
+            <line
+              x1={p.x}
+              y1={p.y}
+              x2={p.x + (gx / gl) * 46}
+              y2={p.y + (gy / gl) * 46}
+              stroke="var(--accent)"
+              strokeWidth="2.4"
+            />
+            {/* true next step m_local */}
+            <line x1={p.x} y1={p.y} x2={p.x + dir.x * 46} y2={p.y + dir.y * 46} stroke="var(--link)" strokeWidth="2.4" />
+            <circle cx={ALIGN_GOAL.x} cy={ALIGN_GOAL.y} r="4.5" fill="var(--ink)" />
+            <text x={ALIGN_GOAL.x - 8} y={ALIGN_GOAL.y + 18} fill="var(--ink)" fontSize="11">z_g</text>
+            <circle cx={p.x} cy={p.y} r="4.5" fill="var(--ink)" />
+            <text x={p.x - 10} y={p.y - 10} fill="var(--ink)" fontSize="11">z_s</text>
+            <text x="14" y="214" fill="var(--accent)" fontSize="10">— m_goal = z_g − z_s</text>
+            <text x="150" y="214" fill="var(--link)" fontSize="10">— m_local = z_{'{s+1}'} − z_s</text>
+          </svg>
+        </div>
+
+        <div className="widget-svg-wrap">
+          <svg viewBox="0 0 300 210" className="widget-svg" role="img" aria-label="Alignment cosine along the path">
+            <text x="20" y="20" fill="var(--muted)" fontSize="10">cos∠(m_goal, m_local) vs t</text>
+            <line x1="30" y1="105" x2="270" y2="105" stroke="var(--rule)" strokeWidth="1" strokeDasharray="3 3" />
+            <line x1="30" y1="30" x2="30" y2="180" stroke="var(--rule)" strokeWidth="1.2" />
+            <text x="24" y="34" textAnchor="end" fill="var(--muted)" fontSize="9">+1</text>
+            <text x="24" y="108" textAnchor="end" fill="var(--muted)" fontSize="9">0</text>
+            <text x="24" y="182" textAnchor="end" fill="var(--muted)" fontSize="9">−1</text>
+            <path d={curve} fill="none" stroke="var(--ochre)" strokeWidth="2" />
+            <circle cx={30 + t * 240} cy={105 - cos * 75} r="4.5" fill="var(--accent)" />
+            <text x="150" y="200" textAnchor="middle" fill={cos <= 0 ? 'var(--accent)' : 'var(--link)'} fontSize="11" fontWeight="600">
+              {verdict}
+            </text>
+          </svg>
+        </div>
+      </div>
+
+      <p className="widget-caption">
+        {scene === 'open'
+          ? zh
+            ? '空旷场景里，指向目标的直线就是该走的方向，cos ≡ 1：LOCAL 学到的「位移 → 动作」可以原样迁移给 GOAL，这正是共享同一个 MLP 划算的原因。'
+            : 'In open space the straight line to the goal is the right direction (cos ≡ 1), so what LOCAL learns transfers to GOAL for free. This is why sharing one MLP pays off.'
+          : zh
+            ? '有墙时，起点处指向目标的直线和真实第一步差了 90° 以上，cos 甚至为负。此时 [z_s; m] 里的信息仍然完整（m 唯一确定 z_g），但 MLP 必须靠 z_s 把「这张地图怎么绕」记下来——减法不再提供方向。可测指标：沿轨迹统计这条曲线，看失败样本是否集中在低谷。'
+            : 'With a wall, the straight line to the goal and the true first step differ by more than 90°, even going negative. [z_s; m] still holds full information, but the MLP must memorize the detour through z_s; the subtraction no longer supplies direction. Measurable: plot this curve along trajectories and check whether failures cluster in the dip.'}
       </p>
     </section>
   );
@@ -919,6 +1153,8 @@ const PushtBchCommutatorWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
 
 export const ArticleWidget: React.FC<ArticleWidgetProps> = ({ name, locale }) => {
   switch (name) {
+    case 'intent-alignment':
+      return <IntentAlignmentWidget locale={locale} />;
     case 'intact-dual-flow':
       return <IntactDualFlowWidget locale={locale} />;
     case 'riemann-chord-lab':
