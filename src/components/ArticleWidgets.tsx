@@ -341,8 +341,8 @@ const RiemannChordLabWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
       <div className="widget-header">
         <span className="widget-title">
           {zh
-            ? 'WIDGET 02 // 黎曼切空间、高维集中与割迹实验台'
-            : 'WIDGET 02 // Tangent Space, Concentration & Cut Locus Lab'}
+            ? 'WIDGET 04 // 黎曼切空间、高维集中与割迹实验台'
+            : 'WIDGET 04 // Tangent Space, Concentration & Cut Locus Lab'}
         </span>
       </div>
 
@@ -1046,7 +1046,7 @@ const IntentAlignmentWidget: React.FC<{ locale: Locale }> = ({ locale }) => {
     <section className="article-widget" aria-label="Intent alignment">
       <div className="widget-header">
         <span className="widget-title">
-          {zh ? 'WIDGET 04 // 意图对齐：INTACT 真正的押注' : 'WIDGET 04 // Intent Alignment: INTACT’s Real Bet'}
+          {zh ? 'WIDGET 02 // 意图对齐：INTACT 真正的押注' : 'WIDGET 02 // Intent Alignment: INTACT’s Real Bet'}
         </span>
         <span className={`widget-badge ${cos <= 0 ? 'is-danger' : ''}`}>
           cos = {cos.toFixed(2)}
