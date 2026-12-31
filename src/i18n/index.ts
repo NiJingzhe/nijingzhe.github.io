@@ -60,19 +60,13 @@ export interface SiteMessages {
     summonMeteor: string;
     feedDino: string;
     degaussCrt: string;
-    scrollHint: (n: number) => string;
   };
   posts: {
-    sectionTitle: string;
     entriesCount: (n: number) => string;
     categories: Record<CategoryFilter, string>;
     searchPlaceholder: string;
-    filesShown: (a: number, b: number) => string;
     emptyMsg: string;
     clearFilter: string;
-    openFile: string;
-    keyHint: string;
-    selectPrompt: string;
   };
   reader: {
     outline: string;
@@ -174,10 +168,8 @@ export const MESSAGES: Record<Locale, SiteMessages> = {
       summonMeteor: '[ * 召唤流星 ]',
       feedDino: '[ ~ 投喂恐龙 ]',
       degaussCrt: '[ ! 消磁 CRT ]',
-      scrollHint: (n: number) => `滚动浏览 ~/posts · ${n} 篇文章`,
     },
     posts: {
-      sectionTitle: '~/posts/ · 文件预览器',
       entriesCount: (n: number) => `${n} 篇`,
       categories: {
         ALL: '全部',
@@ -186,13 +178,9 @@ export const MESSAGES: Record<Locale, SiteMessages> = {
         CRAFT: '工艺',
         NOTES: '随笔',
       },
-      searchPlaceholder: '筛选标题、标签或文件名...',
-      filesShown: (a: number, b: number) => `${a}/${b} 个文件`,
+      searchPlaceholder: '搜索文章',
       emptyMsg: '没有匹配的文章。',
       clearFilter: '[ 清除筛选 ]',
-      openFile: '[ -> 打开文章 ]',
-      keyHint: '点击标题或封面 · / 筛选 · C crt · T 主题 · L 语言',
-      selectPrompt: '请从左侧列表选择一篇文章进行预览。',
     },
     reader: {
       outline: '大纲',
@@ -233,7 +221,7 @@ export const MESSAGES: Record<Locale, SiteMessages> = {
       edu: ["@Zhejiang Univ. | BME '22", '@CUHK | MSc AI'],
       role: 'PhySpace | CTO',
       prev: 'Prev @Fellou Club | Agent Engineer Intern',
-      focus: 'Agent | Infra | F1 | Karting | Magic | CAD | JLPT N1',
+      focus: 'Agent | Infra | F1 | Karting | Magic | CAD | N1',
       social: {
         xhs: 'RedNote',
         x: '@LilDino5aur',
@@ -262,12 +250,9 @@ export const MESSAGES: Record<Locale, SiteMessages> = {
       summonMeteor: '[ * summon meteor ]',
       feedDino: '[ ~ feed dino ]',
       degaussCrt: '[ ! degauss crt ]',
-      scrollHint: (n: number) =>
-        `scroll down to ~/posts · ${n} ${n === 1 ? 'entry' : 'entries'}`,
     },
     posts: {
-      sectionTitle: '~/posts/ · file previewer',
-      entriesCount: (n: number) => `${n} ${n === 1 ? 'entry' : 'entries'}`,
+      entriesCount: (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`,
       categories: {
         ALL: 'All',
         SYSTEMS: 'Systems',
@@ -275,14 +260,9 @@ export const MESSAGES: Record<Locale, SiteMessages> = {
         CRAFT: 'Craft',
         NOTES: 'Notes',
       },
-      searchPlaceholder: 'filter title, tag, or file...',
-      filesShown: (a: number, b: number) =>
-        `${a}/${b} ${b === 1 ? 'file' : 'files'}`,
+      searchPlaceholder: 'Search posts',
       emptyMsg: 'No matching entries.',
       clearFilter: '[ clear filter ]',
-      openFile: '[ -> Open file ]',
-      keyHint: 'Click title or cover · / filter · C crt · T theme · L lang',
-      selectPrompt: 'Select an entry from the list to inspect.',
     },
     reader: {
       outline: 'OUTLINE',

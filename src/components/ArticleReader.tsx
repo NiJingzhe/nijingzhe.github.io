@@ -3,7 +3,6 @@ import { extractToc, renderMarkdown } from '../utils/markdown';
 import { sfx } from '../engine/sfx';
 import { MESSAGES } from '../i18n';
 import type { BlogPost, Locale } from '../types/blog';
-import { CoverViewport } from './PreviewPane';
 import { CodecText } from './CodecText';
 import { ArticleWidget } from './ArticleWidgets';
 import { runScrambleWave, ScrambleText, type ScrambleChar } from './ScrambleText';
@@ -336,12 +335,12 @@ export const ArticleReader: React.FC<ArticleReaderProps> = ({
           )}
 
           <div className="reader-cover-block">
-            <CoverViewport
-              cover={post.cover}
-              coverAlt={post.coverAlt}
-              filename={post.filename}
-              variant="reader"
-            />
+            <div className="cover-strip">
+              <span className="cover-strip-name">{post.filename} · 16:10</span>
+            </div>
+            <div className="cover-viewport">
+              <img key={post.cover} src={post.cover} alt={post.coverAlt} className="reader-cover-img" />
+            </div>
           </div>
 
           {locale === 'en' && t.bodyNoteEn && (

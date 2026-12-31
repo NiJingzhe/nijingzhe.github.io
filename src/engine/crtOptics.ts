@@ -159,22 +159,6 @@ export function createCrtOpticsOverlay(
     }
     sctx.fillStyle = vignette;
     sctx.fillRect(0, 0, width, height);
-
-    // 4. Delicate top-left convex glass specular sheen arc
-    const sheen = sctx.createLinearGradient(0, 0, width * 0.42, height * 0.34);
-    sheen.addColorStop(0, isSilk ? 'rgba(255, 255, 255, 0.14)' : 'rgba(235, 240, 248, 0.055)');
-    sheen.addColorStop(0.55, isSilk ? 'rgba(255, 255, 255, 0.03)' : 'rgba(235, 240, 248, 0.015)');
-    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
-
-    sctx.save();
-    sctx.beginPath();
-    sctx.moveTo(16, height * 0.32);
-    sctx.quadraticCurveTo(width * 0.06, 20, width * 0.38, 14);
-    sctx.lineWidth = Math.max(14, Math.min(34, width * 0.025));
-    sctx.lineCap = 'round';
-    sctx.strokeStyle = sheen;
-    sctx.stroke();
-    sctx.restore();
   };
 
   const measureAndRebuild = () => {

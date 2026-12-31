@@ -1,6 +1,6 @@
 # LilDino$aur // nijingzhe.github.io
 
-A restrained CRT two-pane file previewer and personal technical blog built with Vite, React, and TypeScript.
+A personal technical blog with a CRT-inspired homepage and a single-column article feed, built with Vite, React, and TypeScript.
 
 ## Development
 
@@ -19,7 +19,7 @@ npm run preview
 ## Structure
 
 - `src/content/posts/*.md` — Markdown articles with YAML frontmatter
-- `public/covers/*.png` — Monochrome fine-line cover illustrations
+- `public/covers/` — Article cover illustrations
 - `src/engine/` — ASCII art, CRT optics, asteroid cursor, interactive dino companion, and Web Audio SFX
 - `src/utils/markdown.ts` — Browser-safe frontmatter loader, KaTeX math, widget slots, and GFM Markdown renderer
 - `src/types/blog.ts` — Shared TypeScript contracts

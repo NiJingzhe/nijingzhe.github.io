@@ -1,9 +1,50 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { CompanionPose } from '../engine/dinoArt';
+import { DINO_COMPANION_SPRITES, type CompanionPose, type CompanionSprite } from '../engine/dinoArt';
 import {
   createDinoCompanion,
   type DinoSnapshot,
 } from '../engine/dinoCompanion';
+
+function DinoSprite({ sprite, className }: { sprite: CompanionSprite; className: string }) {
+  return (
+    <pre className={`ascii-block ${className}`} aria-hidden="true">
+      {sprite.rows.map((row, rIdx) => {
+        const hasEye =
+          rIdx === sprite.eyeRow && sprite.eyeCol >= 0 && sprite.eyeCol < row.length;
+        return (
+          <React.Fragment key={rIdx}>
+            {hasEye ? (
+              <>
+                {row.slice(0, sprite.eyeCol)}
+                <span className="dino-eye">{row[sprite.eyeCol]}</span>
+                {row.slice(sprite.eyeCol + 1)}
+              </>
+            ) : (
+              row
+            )}
+            {rIdx < sprite.rows.length - 1 ? '\n' : null}
+          </React.Fragment>
+        );
+      })}
+    </pre>
+  );
+}
+
+export function DinoPortrait() {
+  const [curious, setCurious] = useState(false);
+  return (
+    <div
+      className="neofetch-art-col"
+      onMouseEnter={() => setCurious(true)}
+      onMouseLeave={() => setCurious(false)}
+    >
+      <DinoSprite
+        sprite={DINO_COMPANION_SPRITES.right[curious ? 'curious' : 'idle']}
+        className="neofetch-art"
+      />
+    </div>
+  );
+}
 
 export interface DinoTelemetry {
   pose: CompanionPose;
@@ -23,7 +64,7 @@ export interface DinoCompanionHandle {
 
 interface DinoCompanionProps {
   paused?: boolean;
-  onTextNudge: (ledgeEl: HTMLElement, worldX: number) => void;
+  onTextNudge: (ledgeEl: HTMLElement) => void;
   onTelemetry?: (telemetry: DinoTelemetry) => void;
   handleRef?: React.MutableRefObject<DinoCompanionHandle | null>;
 }
@@ -120,26 +161,7 @@ export const DinoCompanion: React.FC<DinoCompanionProps> = ({
             {snap.emote}
           </span>
         )}
-        <pre className="ascii-block dino-sprite-pre" aria-hidden="true">
-          {snap.rows.map((row, rIdx) => {
-            const hasEye =
-              rIdx === snap.eyeRow && snap.eyeCol >= 0 && snap.eyeCol < row.length;
-            return (
-              <React.Fragment key={rIdx}>
-                {hasEye ? (
-                  <>
-                    {row.slice(0, snap.eyeCol)}
-                    <span className="dino-eye">{row[snap.eyeCol]}</span>
-                    {row.slice(snap.eyeCol + 1)}
-                  </>
-                ) : (
-                  row
-                )}
-                {rIdx < snap.rows.length - 1 ? '\n' : null}
-              </React.Fragment>
-            );
-          })}
-        </pre>
+        <DinoSprite sprite={snap} className="dino-sprite-pre" />
       </button>
     </div>
   );

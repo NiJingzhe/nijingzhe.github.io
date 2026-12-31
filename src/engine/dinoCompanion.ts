@@ -24,7 +24,7 @@ export interface DinoSnapshot {
 
 export interface DinoCompanionOptions {
   onUpdate: (snap: DinoSnapshot) => void;
-  onTextNudge: (ledgeEl: HTMLElement, worldX: number) => void;
+  onTextNudge: (ledgeEl: HTMLElement) => void;
 }
 
 const DEFAULT_DINO_W = 116;
@@ -135,7 +135,7 @@ function getLedgeBounds(
     minX,
     maxX,
   );
-  // Thin ledges (e.g. .hero-roam-floor height <= 12) and text ledges always perch cleanly above docTop
+  // Keep the sprite's feet just above the ledge.
   const y = Math.max(54, docTop - dinoH - 4);
   return { minX, maxX, y, preferredX };
 }
@@ -243,8 +243,7 @@ export function createDinoCompanion(options: DinoCompanionOptions): {
   const triggerNudge = (ledge: HTMLElement | null, now: number, applyNibblePose = true) => {
     const target = isElementVisible(ledge) ? ledge : getHomeLedge();
     if (!target) return;
-    const size = measureDinoSize();
-    options.onTextNudge(target, x + size.w * 0.5);
+    options.onTextNudge(target);
     if (applyNibblePose) {
       nibbleUntil = now + 480;
     }
@@ -380,6 +379,7 @@ export function createDinoCompanion(options: DinoCompanionOptions): {
     }
 
     if (!isElementVisible(activeLedge)) {
+      isFocusedLedge = false;
       activeLedge = getHomeLedge();
     }
     const bounds = getLedgeBounds(activeLedge, size.w, size.h);

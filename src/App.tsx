@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAllPosts } from './utils/markdown';
-import { LOGO_WIREFRAME_ROWS, NEOFETCH_DINO_ART } from './engine/dinoArt';
+import { LOGO_WIREFRAME_ROWS } from './engine/dinoArt';
 import { sfx } from './engine/sfx';
 import {
   getInitialLocale,
@@ -14,12 +14,12 @@ import { AsteroidCursor } from './components/AsteroidCursor';
 import { CrtOptics } from './components/CrtOptics';
 import {
   DinoCompanion,
+  DinoPortrait,
   type DinoCompanionHandle,
   type DinoTelemetry,
 } from './components/DinoCompanion';
 import { Masthead } from './components/Masthead';
-import { FileList, type TitleNudgeToken } from './components/FileList';
-import { PreviewPane } from './components/PreviewPane';
+import { PostList } from './components/PostList';
 import { ArticleReader } from './components/ArticleReader';
 import { ScrambleText } from './components/ScrambleText';
 import { GitHubIcon, XiaohongshuIcon, XIcon } from './components/SocialIcons';
@@ -61,6 +61,10 @@ function parseRouteFromHash(): { view: AppView; slug: string | null } {
 
 export const App: React.FC = () => {
   const allPosts = useMemo(() => getAllPosts(), []);
+  const categories = useMemo(
+    () => [...new Set(allPosts.map((post) => post.category))],
+    [allPosts],
+  );
 
   const [locale, setLocale] = useState<Locale>(getInitialLocale);
   const [theme, setTheme] = useState<PhosphorTheme>(readInitialTheme);
@@ -78,7 +82,6 @@ export const App: React.FC = () => {
 
   const [category, setCategory] = useState<CategoryFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [nudgeToken, setNudgeToken] = useState<TitleNudgeToken | null>(null);
 
   const initialRoute = useMemo(() => parseRouteFromHash(), []);
   const [view, setView] = useState<AppView>(() => {
@@ -233,9 +236,9 @@ export const App: React.FC = () => {
     setCrtEnabled((prev) => !prev);
   }, []);
 
-  const handleSelectPost = useCallback((slug: string, playTick = true) => {
+  const handleSelectPost = useCallback((slug: string) => {
     setSelectedSlug((prev) => {
-      if (prev !== slug && playTick) sfx.tick();
+      if (prev !== slug) sfx.tick();
       return slug;
     });
   }, []);
@@ -244,29 +247,20 @@ export const App: React.FC = () => {
     dinoHandleRef.current?.focusLedge(el);
   }, []);
 
-  const handleTextNudge = useCallback((ledgeEl: HTMLElement, worldX: number) => {
-    const ledgeSlug = ledgeEl.getAttribute('data-dino-ledge');
-    if (
-      ledgeSlug &&
-      ledgeSlug !== 'hero' &&
-      ledgeSlug !== 'reader-title' &&
-      ledgeEl.tagName !== 'H2' &&
-      !ledgeSlug.startsWith('cover-')
-    ) {
-      setNudgeToken({ slug: ledgeSlug, x: worldX, tick: Date.now() });
-      return;
-    }
+  const handleTextNudge = useCallback((ledge: HTMLElement) => {
+    const heading = ledge.classList.contains('posts-perch')
+      ? document.getElementById(`title-${ledge.dataset.dinoLedge}`)
+      : ledge;
+    if (!heading?.matches('h1, h2')) return;
 
-    if (ledgeEl.tagName === 'H2' || ledgeEl.tagName === 'H1') {
-      ledgeEl.classList.add('dino-nudged');
-      const existing = nudgeTimersRef.current.get(ledgeEl);
-      if (existing !== undefined) window.clearTimeout(existing);
-      const timerId = window.setTimeout(() => {
-        ledgeEl.classList.remove('dino-nudged');
-        nudgeTimersRef.current.delete(ledgeEl);
-      }, 320);
-      nudgeTimersRef.current.set(ledgeEl, timerId);
-    }
+    heading.classList.add('dino-nudged');
+    const existing = nudgeTimersRef.current.get(heading);
+    if (existing !== undefined) window.clearTimeout(existing);
+    const timerId = window.setTimeout(() => {
+      heading.classList.remove('dino-nudged');
+      nudgeTimersRef.current.delete(heading);
+    }, 320);
+    nudgeTimersRef.current.set(heading, timerId);
   }, []);
 
   const handleNavigateIndex = useCallback(() => {
@@ -340,6 +334,19 @@ export const App: React.FC = () => {
         target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 
+      const moveToPost = (delta: number) => {
+        const index = filteredPosts.findIndex((p) => p.slug === selectedSlug);
+        const count = filteredPosts.length;
+        const nextIndex = isSearchFocused
+          ? (index + delta + count) % count
+          : Math.min(count - 1, Math.max(0, index + delta));
+        const post = filteredPosts[nextIndex];
+        const link = document.getElementById(`title-${post.slug}`)?.closest('a');
+        if (isSearchFocused) handleSelectPost(post.slug);
+        else link?.focus({ preventScroll: true });
+        link?.scrollIntoView({ block: 'nearest' });
+      };
+
       if (isSearchFocused) {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -355,11 +362,7 @@ export const App: React.FC = () => {
         }
         if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && filteredPosts.length > 0) {
           e.preventDefault();
-          const idx = filteredPosts.findIndex((p) => p.slug === selectedSlug);
-          const delta = e.key === 'ArrowDown' ? 1 : -1;
-          const nextIdx =
-            idx < 0 ? 0 : (idx + delta + filteredPosts.length) % filteredPosts.length;
-          handleSelectPost(filteredPosts[nextIdx].slug, true);
+          moveToPost(e.key === 'ArrowDown' ? 1 : -1);
         }
         return;
       }
@@ -415,25 +418,11 @@ export const App: React.FC = () => {
         return;
       }
 
-      if ((e.key === 'ArrowDown' || e.key === 'j') && filteredPosts.length > 0) {
+      const down = e.key === 'ArrowDown' || e.key === 'j';
+      const up = e.key === 'ArrowUp' || e.key === 'k';
+      if ((down || up) && filteredPosts.length > 0) {
         e.preventDefault();
-        const idx = filteredPosts.findIndex((p) => p.slug === selectedSlug);
-        const nextIdx = idx < 0 ? 0 : Math.min(idx + 1, filteredPosts.length - 1);
-        const nextSlug = filteredPosts[nextIdx].slug;
-        handleSelectPost(nextSlug, true);
-        const ledge = document.querySelector<HTMLElement>(`[data-dino-ledge="${nextSlug}"]`);
-        if (ledge) handleFocusLedge(ledge);
-        return;
-      }
-
-      if ((e.key === 'ArrowUp' || e.key === 'k') && filteredPosts.length > 0) {
-        e.preventDefault();
-        const idx = filteredPosts.findIndex((p) => p.slug === selectedSlug);
-        const nextIdx = idx < 0 ? 0 : Math.max(idx - 1, 0);
-        const nextSlug = filteredPosts[nextIdx].slug;
-        handleSelectPost(nextSlug, true);
-        const ledge = document.querySelector<HTMLElement>(`[data-dino-ledge="${nextSlug}"]`);
-        if (ledge) handleFocusLedge(ledge);
+        moveToPost(down ? 1 : -1);
         return;
       }
 
@@ -450,7 +439,6 @@ export const App: React.FC = () => {
     category,
     filteredPosts,
     handleCycleTheme,
-    handleFocusLedge,
     handleNavigateIndex,
     handleOpenPost,
     handleSelectPost,
@@ -468,7 +456,6 @@ export const App: React.FC = () => {
   const msg = MESSAGES[locale];
   const nf = msg.neofetch;
   const pg = msg.playground;
-  const postsMsg = msg.posts;
   const isDistAlert = telemetry.pointerDist !== null && telemetry.pointerDist < 180;
 
   return (
@@ -509,7 +496,7 @@ export const App: React.FC = () => {
             onFocusLedge={handleFocusLedge}
           />
         ) : (
-          <div className="wrap">
+          <main className="wrap home">
             <section className="landing-hero" aria-label="LilDino$aur neofetch terminal">
               <div className="hero-top">
                 <div className="hero-wireframe-wrap">
@@ -542,24 +529,7 @@ export const App: React.FC = () => {
               <div className="ascii-divider" aria-hidden="true" />
 
               <div className="neofetch-block">
-                <div className="neofetch-art-col">
-                  <pre className="ascii-block neofetch-art" aria-hidden="true">
-                    {NEOFETCH_DINO_ART.map((segments, rIdx) => (
-                      <React.Fragment key={rIdx}>
-                        {segments.map((seg, sIdx) =>
-                          seg.accent ? (
-                            <span key={sIdx} className="neofetch-art-accent">
-                              {seg.text}
-                            </span>
-                          ) : (
-                            <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
-                          ),
-                        )}
-                        {rIdx < NEOFETCH_DINO_ART.length - 1 ? '\n' : null}
-                      </React.Fragment>
-                    ))}
-                  </pre>
-                </div>
+                <DinoPortrait />
 
                 <div className="neofetch-info-col">
                   <div className="neofetch-prompt">{nf.command}</div>
@@ -675,60 +645,26 @@ export const App: React.FC = () => {
                   </button>
                 </div>
               </div>
-
-              <div
-                className="hero-roam-floor"
-                data-dino-ledge="hero-floor"
-                aria-hidden="true"
-              />
-
-              <div className="landing-scroll-cue">
-                <button
-                  type="button"
-                  className="scroll-hint-btn"
-                  onClick={handleScrollToPosts}
-                >
-                  <span className="scroll-hint-arrow" aria-hidden="true">v</span>
-                  <ScrambleText text={pg.scrollHint(allPosts.length)} />
-                </button>
-              </div>
             </section>
 
-            <section id="posts" className="posts-section" aria-label={postsMsg.sectionTitle}>
-              <div className="posts-section-header">
-                <span>{postsMsg.sectionTitle}</span>
-                <span>{postsMsg.filesShown(filteredPosts.length, allPosts.length)}</span>
-              </div>
-
-              <div className="two-pane">
-                <FileList
-                  locale={locale}
-                  posts={filteredPosts}
-                  totalCount={allPosts.length}
-                  selectedSlug={selectedPost?.slug ?? null}
-                  category={category}
-                  onCategoryChange={(cat) => {
-                    sfx.tick();
-                    setCategory(cat);
-                  }}
-                  searchQuery={searchQuery}
-                  onSearchChange={setSearchQuery}
-                  onSelectPost={handleSelectPost}
-                  onOpenPost={handleOpenPost}
-                  onFocusLedge={handleFocusLedge}
-                  nudgeToken={nudgeToken}
-                  searchInputRef={searchInputRef}
-                />
-
-                <PreviewPane
-                  locale={locale}
-                  post={selectedPost}
-                  onOpenPost={handleOpenPost}
-                  nudgeToken={nudgeToken}
-                />
-              </div>
-            </section>
-          </div>
+            <PostList
+              locale={locale}
+              posts={filteredPosts}
+              categories={categories}
+              selectedSlug={selectedPost?.slug ?? null}
+              category={category}
+              onCategoryChange={(cat) => {
+                sfx.tick();
+                setCategory(cat);
+              }}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onSelectPost={handleSelectPost}
+              onOpenPost={handleOpenPost}
+              onFocusLedge={handleFocusLedge}
+              searchInputRef={searchInputRef}
+            />
+          </main>
         )}
       </div>
     </>
