@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 1000" width="1600" height="1000" role="img">
+  <title>Eight phases of a spinning pen</title>
+  <defs>
+    <pattern id="paper" width="5" height="5" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".65" fill="#ccc6b7" opacity=".1"/>
+    </pattern>
+    <pattern id="engrave" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+      <path d="M0 0V5" stroke="#e7e0cd" stroke-width="1.4"/>
+    </pattern>
+    <pattern id="red" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">
+      <path d="M0 0V5" stroke="#fb805e" stroke-width="2.4"/>
+    </pattern>
+    <g id="ghost" stroke-width="1.5" fill="none">
+      <path d="M-470-23H388L470-9L488 0L470 9L388 23H-470Q-486 0-470-23Z"/>
+      <path d="M-410-23V23M-400-23V23M261-23V23M388-23V23M-458 0H443" stroke-dasharray="5 6"/>
+      <circle cx="488" r="5" fill="#e4decd"/>
+    </g>
+    <g id="ticks">
+      <path d="M514 0H549M-514 0H-549" stroke-width="2"/>
+      <path d="M-504 0H504" stroke-dasharray="2 8" opacity=".5"/>
+    </g>
+    <g id="pen" stroke-linejoin="round" stroke-width="2.4">
+      <path d="M-478-25H382L432-17L466-6L488 0L466 6L432 17L382 25H-478Q-498 0-478-25Z" fill="#191c21"/>
+      <path d="M-478-25H-402V25H-478Q-498 0-478-25Z" fill="url(#red)" stroke="#fb815e"/>
+      <path d="M-402-25H-379V25H-402Z" fill="#ece2cc"/>
+      <path d="M-392-25V25" stroke="#191c21"/>
+      <path d="M-379-25L-369-14H246V-25M-379 25L-369 10H246V25H-379" fill="url(#engrave)" stroke-width="1.4"/>
+      <path d="M-340-4H213M-346-8H41M267-16H378M267 11H378M399-15L444-8M399 15L444 8" stroke-width="1.3"/>
+      <path d="M-348-25V-37Q-348-44-335-44H-146Q-121-44-105-31L-116-27L-147-34H-330V-25Z" fill="#191c21"/>
+      <path d="M-336-38H-152" stroke-width="1.2"/>
+      <path d="M246-25H382V25H246Z" fill="url(#engrave)"/>
+      <path d="M260-25V25M367-25V25M416-19V19M467-6V6" stroke-width="2"/>
+      <path d="M460-8L489 0L460 8Z" fill="#ff895e" stroke="#ff895e"/>
+    </g>
+  </defs>
+  <path fill="#191c21" d="M0 0H1600V1000H0Z"/>
+  <path fill="url(#paper)" d="M0 0H1600V1000H0Z"/>
+  <g transform="translate(800 500) rotate(-10) scale(1 .69)" stroke="#e4decd" fill="none">
+    <g opacity=".62">
+      <circle r="532" stroke-width="1.5"/>
+      <circle r="520" stroke-width="1.2" stroke-dasharray="2 10"/>
+      <circle r="488" stroke-width="1.5"/>
+      <circle r="318" stroke-width="1.1" stroke-dasharray="2 6"/>
+      <circle r="122" stroke-width="1.1"/>
+      <use xlink:href="#ticks"/><use xlink:href="#ticks" transform="rotate(22.5)"/>
+      <use xlink:href="#ticks" transform="rotate(45)"/><use xlink:href="#ticks" transform="rotate(67.5)"/>
+      <use xlink:href="#ticks" transform="rotate(90)"/><use xlink:href="#ticks" transform="rotate(112.5)"/>
+      <use xlink:href="#ticks" transform="rotate(135)"/><use xlink:href="#ticks" transform="rotate(157.5)"/>
+    </g>
+    <use xlink:href="#ghost" transform="rotate(-180)" opacity=".18"/>
+    <use xlink:href="#ghost" transform="rotate(-157.5)" opacity=".23"/>
+    <use xlink:href="#ghost" transform="rotate(-135)" opacity=".29"/>
+    <use xlink:href="#ghost" transform="rotate(-112.5)" opacity=".34"/>
+    <use xlink:href="#ghost" transform="rotate(-90)" opacity=".38"/>
+    <use xlink:href="#ghost" transform="rotate(-67.5)" opacity=".48"/>
+    <use xlink:href="#ghost" transform="rotate(-45)" opacity=".63"/>
+    <path d="M-488 0A488 488 0 0 1 450.85-186.75" stroke="#f17b58" stroke-width="3" stroke-dasharray="3 8"/>
+    <use xlink:href="#pen" transform="rotate(-22.5)"/>
+    <g transform="rotate(-22.5)" stroke="#f17b58" stroke-width="2.5">
+      <circle cx="488" r="17"/>
+      <path d="M509 0H570M488-35V-16M488 16V35"/>
+      <circle r="39" opacity=".9"/>
+      <circle r="5" fill="#f17b58"/>
+    </g>
+  </g>
+</svg>
